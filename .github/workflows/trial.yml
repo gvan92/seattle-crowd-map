@@ -1,0 +1,62 @@
+# A 12-hour trial of the map readings and the camera counts, started by hand.
+# One job can last 6 hours at most, so each half of the trial runs as three 4-hour parts in a row.
+name: 12-hour trial
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: Start time (epoch seconds)
+        required: true
+permissions:
+  contents: write
+concurrency:
+  group: trial
+jobs:
+  map:
+    runs-on: ubuntu-latest
+    timeout-minutes: 260
+    strategy: {fail-fast: false, max-parallel: 1, matrix: {part: [1, 2, 3]}}
+    steps:
+      - uses: actions/checkout@v6
+      - env:
+          WSDOT_ACCESS_CODE: ${{ secrets.WSDOT_ACCESS_CODE }}
+          START: ${{ inputs.start }}
+          PART: ${{ matrix.part }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          end=$((START + PART * 14400))
+          while [ "$(date +%s)" -lt "$end" ]; do
+            began=$(date +%s)
+            # leave this round to the normal schedule if it has just saved a reading
+            git fetch -q origin live && last=$(git log -1 --format=%ct FETCH_HEAD) || last=0
+            if [ $((began - last)) -gt 300 ]; then
+              timeout 420 bash collect.sh && echo "$(date -u +%H:%M) saved" || echo "$(date -u +%H:%M) FAILED"
+            else echo "$(date -u +%H:%M) skipped, already fresh"; fi
+            rest=$((began + 600 - $(date +%s))); [ $rest -gt 0 ] && sleep $rest || true
+          done
+  cameras:
+    runs-on: ubuntu-latest
+    timeout-minutes: 260
+    strategy: {fail-fast: false, max-parallel: 1, matrix: {part: [1, 2, 3]}}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Set up the counter
+        run: |
+          python3 -m venv /tmp/v
+          /tmp/v/bin/pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          /tmp/v/bin/pip install -q rfdetr==1.13.2
+          curl -sSf --retry 3 -o /tmp/m.pth https://storage.googleapis.com/rfdetr/medium_coco/checkpoint_best_regular.pth
+          echo "7223f764a87b863f02eb8d52bf0ce2ee  /tmp/m.pth" | md5sum -c
+      - env:
+          START: ${{ inputs.start }}
+          PART: ${{ matrix.part }}
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git worktree add -q --detach /tmp/counts
+          cd /tmp/counts
+          if git fetch -q origin cameras 2>/dev/null; then git checkout -q --detach FETCH_HEAD
+          else git checkout -q --orphan cameras-new; git rm -rfq .; fi
+          cd "$GITHUB_WORKSPACE"
+          /tmp/v/bin/python cameras/count.py /tmp/m.pth /tmp/counts/counts.csv $((START + PART * 14400)) 300 "bash cameras/save.sh /tmp/counts"
