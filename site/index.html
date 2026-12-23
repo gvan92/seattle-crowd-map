@@ -57,7 +57,7 @@ a{color:var(--hot)}
 <ol id="top"></ol>
 <h2>How to read it</h2>
 <div id="n-all">
-<p class="note"><b>Everyone out</b> estimates people away from home in Seattle, including at work. It shows what is <b>usual</b> for this day and hour. It is not a live count, and it does not know about today's weather. When events are listed, their crowds are guessed from the size of each venue and added on top.</p>
+<p class="note"><b>Everyone out</b> estimates people away from home in Seattle, including at work. It shows what is <b>usual</b> for this day and hour. It is not a live count, and it does not know about today's weather. Big games and arena concerts come from a list we keep by hand, last checked December 22, 2026, with crowds estimated from typical attendance or venue size. Smaller shows are missing.</p>
 <p class="note">It combines where jobs are, where people live, where shops, restaurants, parks and schools are, and national data on what people do each hour. Downtown workers are scaled to the 147,000 a day measured from phone data in June 2026.</p>
 <p class="note">The range is our judgement of how far off it could be, about a third either way. It has not been tested against a second source yet.</p>
 </div>
@@ -67,7 +67,7 @@ a{color:var(--hot)}
 <p class="note">When highway and ferry readings are listed, each road sensor's traffic level becomes 20 to 170 people nearby, and each car space taken at a ferry dock counts as 1.5 people. Walk-on ferry riders are not counted.</p>
 <p class="note" id="mix"></p>
 </div>
-<p class="note">Sources: <a href="https://lehd.ces.census.gov/">Census jobs data</a>, <a href="https://www2.census.gov/geo/docs/reference/cenpop2020/">Census population</a>, <a href="https://www.bls.gov/tus/tables/a3-2025.htm">national time use survey</a>, <a href="https://downtownseattle.org/programs-services/research/downtown-dashboard/">Downtown Seattle Association</a>, <a href="https://overturemaps.org/">Overture Maps</a>, Ticketmaster, Washington State DOT, King County Metro and Lime.</p>
+<p class="note">Sources: <a href="https://lehd.ces.census.gov/">Census jobs data</a>, <a href="https://www2.census.gov/geo/docs/reference/cenpop2020/">Census population</a>, <a href="https://www.bls.gov/tus/tables/a3-2025.htm">national time use survey</a>, <a href="https://downtownseattle.org/programs-services/research/downtown-dashboard/">Downtown Seattle Association</a>, <a href="https://overturemaps.org/">Overture Maps</a>, team and venue schedules, Washington State DOT, King County Metro and Lime.</p>
 </aside>
 <script src="lib/leaflet.js"></script>
 <script>
@@ -82,9 +82,9 @@ const NOSCHOOL=[['2026-12-21','2027-01-01'],['2027-01-18','2027-01-18'],['2027-0
 const SLOW=[['2026-12-24','2027-01-01']];   // fewer people at desks around the holidays (assumed 60%)
 const COLLEGE=[['2026-12-19','2027-01-03']];  // college winter break (assumed dates, 30% of usual)
 const GROUPS=[['At work',['office','service']],['Eating and going out',['eat','night']],['Shopping and errands',['shop']],['Leisure and other',['fun','home']],['School and classes',['learn','school']]];
-const SMALL=['Admiral','Alaska Junction','Crown Hill','Pinehurst','Haller Lake','Maple Leaf','Madrona','Eastlake','Interbay','Uptown','High Point','Highland Park','Phinney Ridge','Ravenna','Roosevelt','Montlake','First Hill','Belltown','South Lake Union','Chinatown-ID','Laurelhurst','Bitter Lake','Mount Baker','Seward Park','Wallingford','Madison Park','Central District','Green Lake'];
+const SMALL=['Stadium District','Pioneer Square','Admiral','Alaska Junction','Crown Hill','Pinehurst','Haller Lake','Maple Leaf','Madrona','Eastlake','Interbay','Uptown','High Point','Highland Park','Phinney Ridge','Ravenna','Roosevelt','Montlake','First Hill','Belltown','South Lake Union','Chinatown-ID','Laurelhurst','Bitter Lake','Mount Baker','Seward Park','Wallingford','Madison Park','Central District','Green Lake'];
 const $=i=>document.getElementById(i), riders=b=>b[2]<0?0:RIDERS[b[2]];
-let model,events=[],view='all',pts=[];
+let model,known={venues:{},events:[]},events=[],view='all',pts=[];
 const nice=n=>(n<100?Math.round(n):Math.round(n/10)*10).toLocaleString('en-US');
 const fmt=t=>new Date(t*1000).toLocaleString('en-US',{timeZone:'America/Los_Angeles',weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 const map=L.map('map',{zoomSnap:.25,minZoom:10,maxZoom:16,maxBounds:[[47.42,-122.52],[47.81,-122.14]],preferCanvas:true}).fitBounds([[47.535,-122.41],[47.715,-122.27]]);
@@ -135,7 +135,7 @@ function show(i){at=i;let when;
   const n=pts.reduce((s,p)=>s+p[2],0);$('total').textContent=range(n);$('what').textContent='people out in Seattle, estimated';
   rows(GROUPS.map(([g,fs])=>{const v=fs.reduce((s,f)=>s+u.by[f],0);return[g,v<50?'almost none':'~'+say(v)]}).concat(evN>=50?[['Concerts, games and shows','~'+say(evN)]]:[]));
   const today=events.filter(e=>clock(e.t*1000).date===t.date).sort((a,b)=>b.people-a.people).slice(0,8);$('ev').hidden=!today.length;
-  $('evs').replaceChildren(...today.map(e=>{const li=document.createElement('li'),a=document.createElement('a'),b=document.createElement('b'),s=document.createElement('small');a.textContent=e.name;if(/^https:\/\//.test(e.url))a.href=e.url;b.textContent='~'+say(e.people);s.textContent=e.venue+', '+new Date(e.t*1000).toLocaleTimeString('en-US',{timeZone:'America/Los_Angeles',hour:'numeric',minute:'2-digit'})+(e.known?'':', venue size unknown');li.append(a,b,s);return li}))}
+  $('evs').replaceChildren(...today.map(e=>{const li=document.createElement('li'),a=document.createElement('a'),b=document.createElement('b'),s=document.createElement('small');a.textContent=e.name;if(/^https:\/\//.test(e.url))a.href=e.url;b.textContent='~'+say(e.people);s.textContent=e.venue+', '+new Date(e.t*1000).toLocaleTimeString('en-US',{timeZone:'America/Los_Angeles',hour:'numeric',minute:'2-digit'})+(e.guess?' (start time assumed)':'')+(e.known?'':', venue size unknown');li.append(a,b,s);return li}))}
  else{$('ev').hidden=true;if(!frames.length){pts=[];$('stamp').textContent='No live readings could be loaded.';$('total').textContent='–';heat.draw();return}
   const f=frames[i],last=i===frames.length-1,age=Date.now()/1000-f.t,l=live(i);pts=[...l.bus,...l.ride,...l.road,...l.dock];when=fmt(f.t);
   $('stamp').textContent=when+(last&&age<1500?', live':last?', latest saved reading':', replay');
@@ -158,19 +158,25 @@ $('play').onclick=()=>{if(timer)return stop();$('play').textContent='Pause';if(a
 $('slide').oninput=e=>{stop();follow=+e.target.value===(view==='all'?now:frames.length-1);show(+e.target.value)};
 // On GitHub Pages, readings come from the repository's "live" branch; elsewhere, from the saved copy.
 const host=location.hostname.match(/^(.+)\.github\.io$/), LIVE=host?`https://raw.githubusercontent.com/${host[1]}/${location.pathname.split('/')[1]}/live/latest.json`:'data/latest.json';
+// Turn the hand-kept list's Seattle dates and times into clock times, for yesterday through tomorrow.
+const TICKETMASTER=false;   // set to true once the TICKETMASTER_KEY secret exists; it then replaces the hand-kept list
+function dated(k){const c=clock(Date.now()),day=d=>Date.parse(d+'T00:00Z')/864e5,out=[];
+ for(const e of k.events){const n=day(e.date)-day(c.date);if(Math.abs(n)>1)continue;const [h,m]=e.time.split(':'),v=k.venues[e.venue],t=Date.now()/1000+(n*24+ +h+m/60-c.h)*3600;
+  out.push({name:e.name,venue:v[0],at:[v[1],v[2]],url:'',t,end:t+e.hours*3600,people:e.people,known:true,guess:e.timeGuess})}return out}
 async function load(){const seen=frames[at]?.t;
  try{const r=await fetch(LIVE,{cache:'no-store'});if(r.ok)frames=(await r.json()).frames}catch(e){}
- try{const r=await fetch(LIVE.replace('latest.json','events.json'),{cache:'no-store'});if(r.ok)events=(await r.json()).events.filter(e=>inside(e.at[0],e.at[1]))}catch(e){}
+ events=dated(known);
+ if(TICKETMASTER)try{const r=await fetch(LIVE.replace('latest.json','events.json'),{cache:'no-store'});if(r.ok)events=(await r.json()).events.filter(e=>inside(e.at[0],e.at[1]))}catch(e){}
  if(timer)return;
  if(view==='all'){if(follow){now=Math.floor(clock(Date.now()).h);show(now)}}
  else{$('slide').max=Math.max(0,frames.length-1);const keep=frames.findIndex(f=>f.t===seen);show(follow||keep<0?Math.max(0,frames.length-1):keep)}}
-(async()=>{try{[geo,model]=await Promise.all(['data/geo.json','data/model.json'].map(async u=>(await fetch(u)).json()))}catch(e){$('stamp').textContent='Could not load the map. Reload to try again.';return}
+(async()=>{try{[geo,model,known]=await Promise.all(['data/geo.json','data/model.json','data/events.json'].map(async u=>(await fetch(u)).json()))}catch(e){$('stamp').textContent='Could not load the map. Reload to try again.';return}
  L.polygon(geo.city,{stroke:false,fillColor:'#2b1c33',fillOpacity:1,interactive:false}).addTo(map);
  L.polygon(geo.park,{stroke:false,fillColor:'#33263a',fillOpacity:1,interactive:false}).addTo(map);
  L.polygon(geo.water,{stroke:false,fillColor:'#120a16',fillOpacity:1,interactive:false}).addTo(map);
  L.polyline(geo.lines,{color:'#5d4a69',weight:1,interactive:false,smoothFactor:1}).addTo(map);
  for(const n in geo.hood){const s=document.createElement('span');s.textContent=n;L.marker(geo.hood[n],{pane:'names',interactive:false,keyboard:false,icon:L.divIcon({className:'hood'+(SMALL.includes(n)?' small':''),html:s,iconSize:[0,0]})}).addTo(map)}
  const z=()=>$('map').classList.toggle('far',map.getZoom()<12.75);map.on('zoomend',z);z();
- heat.addTo(map);setView('all');await load();setInterval(load,60000)})();
+ heat.addTo(map);events=dated(known);setView('all');await load();setInterval(load,60000)})();
 }
 </script></body></html>

@@ -4,8 +4,9 @@
 - `collect.py [folder] [readings] [seconds between]`: takes live readings (Metro buses + Lime scooters/bikes). Needs only Python 3.
 - `.github/workflows/collect.yml`: runs the collector about every 10 minutes. The last hour goes to the `live` branch (overwritten each time); every reading is kept on the `history` branch.
 - `.github/workflows/pages.yml`: puts `site/` online whenever it changes.
-- `events.py`: today's concerts, games and shows from Ticketmaster, with crowds guessed from venue size. Needs the `TICKETMASTER_KEY` repository secret. Capacities are published figures; the share filled and the 300 used for unknown venues are assumptions.
+- `events.py`: today's concerts, games and shows from Ticketmaster, with crowds guessed from venue size. Switched off: Ticketmaster does not approve personal email addresses. To use it, add the `TICKETMASTER_KEY` repository secret and set `TICKETMASTER=true` in `site/index.html`. Capacities are published figures; the share filled and the 300 used for unknown venues are assumptions.
 - `wsdot.py`: highway flow and ferry dock readings, used by `collect.py` when the `WSDOT_ACCESS_CODE` repository secret is set.
+- `site/data/events.json`: hand-kept list of big games and concerts, in Seattle time. Add a line to add an event. Dates came from team, venue, CBS Sports and JamBase listings, checked December 22, 2026. Torrent crowds use their reported average (about 13,000); the rest are assumptions from venue size. Mariners, Sounders, Storm and Reign 2027 games still need adding once times are announced.
 - `prep/`: one-off scripts that built `geo.json` (map shapes) and `model.json` (usual number of people out). They use scratch paths and need editing to rerun.
 
 ## How "Everyone out" works
