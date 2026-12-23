@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Seattle crowd map</title>
+<meta name="claude:search" content="A night-style heat map of Seattle estimating how many people are away from home in each part of the city, hour by hour, shown as a range. A second view shows live bus riders and scooter trips. Drag the time slider or press play. Also called a crowd map or busyness map.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="lib/leaflet.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#1a0f1f;--panel:#24172b;--ink:#fff;--soft:#cbbcd3;--rule:#4a3856;--hot:#ff8fa3}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;display:grid;grid-template-columns:minmax(0,1fr) 360px;overflow:hidden}
+#map{height:100%;background:#120a16;isolation:isolate}
+aside{overflow-y:auto;padding:24px 22px;border-left:1px solid var(--rule)}
+h1{font:300 34px/1.05 "Inter Tight",Inter,sans-serif;margin:0 0 8px}
+h2{font-size:16px;font-weight:600;margin:26px 0 6px}
+p{margin:0 0 8px;color:var(--soft)}
+#stamp{font-size:15px}
+#views{display:flex;margin:14px 0 18px;border:1px solid var(--rule);border-radius:22px;overflow:hidden}#views button{flex:1;min-height:44px;padding:4px 8px;border:0;background:none;color:var(--soft);font:500 14px/1.2 Inter,sans-serif;cursor:pointer}#views [aria-pressed=true]{background:var(--hot);color:#1a0f1f}
+#total{font:300 40px/1.1 "Inter Tight",Inter,sans-serif;margin:22px 0 4px;font-variant-numeric:tabular-nums}
+ol{list-style:none;margin:0;padding:0}
+ol button{display:grid;grid-template-columns:1fr auto;gap:2px 12px;width:100%;min-height:44px;padding:8px 0;background:none;border:0;border-bottom:1px solid var(--rule);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+ol i{grid-column:1/-1;height:4px;border-radius:0 4px 4px 0;background:var(--hot)}
+ol b{font-weight:500;font-variant-numeric:tabular-nums}
+.time{display:flex;gap:12px;align-items:center;margin-top:18px}
+#play{flex:none;min-width:76px;min-height:44px;border:1px solid var(--hot);border-radius:22px;background:none;color:var(--ink);font:500 16px Inter,sans-serif;cursor:pointer}
+#slide{flex:1;height:44px;accent-color:var(--hot)}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#src div{display:grid;grid-template-columns:1fr auto;gap:0 12px;padding:9px 0;border-bottom:1px solid var(--rule)}#src b{font-weight:500;font-variant-numeric:tabular-nums}
+#key{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--soft);margin-top:12px}
+#key span{flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,#4b2347,#a13d6c,#ff8fa3,#fff3ee)}
+.note{font-size:14px}
+a{color:var(--hot)}
+.hood{font:500 13px Inter,sans-serif;color:#efe4f3;text-shadow:0 0 4px #120a16,0 0 4px #120a16,0 0 2px #120a16;white-space:nowrap;pointer-events:none}
+.hood span{position:absolute;transform:translate(-50%,-50%)}
+.far .small{display:none}
+.leaflet-container{font:13px Inter,sans-serif}
+.leaflet-bar a{background:var(--panel);color:#fff;border-color:var(--rule)}.leaflet-bar a:hover{background:#3a2844}
+.leaflet-container .leaflet-control-attribution{background:#1a0f1fcc;color:var(--soft)}.leaflet-control-attribution a{color:var(--soft)}
+.leaflet-tooltip{background:var(--panel);color:#fff;border-color:var(--rule)}
+@media(max-width:760px){html,body{height:auto}body{display:block;overflow:auto}#map{height:56vh}aside{border:0;padding:20px 16px}}
+</style></head><body>
+<div id="map" aria-label="Map of estimated crowds in Seattle"></div>
+<aside>
+<h1>Seattle crowds</h1>
+<div id="views" role="group" aria-label="What to show"><button id="v-all" aria-pressed="true">Everyone out</button><button id="v-live" aria-pressed="false">Live buses and scooters</button></div>
+<p id="stamp" role="status">Loading…</p>
+<div id="total">–</div>
+<p id="what"></p>
+<div class="time"><button id="play">Play</button><input id="slide" type="range" min="0" max="0" value="0" aria-label="Time shown"></div>
+<div id="key">Quiet <span></span> Busiest spot</div>
+<h2>What they are doing</h2>
+<div id="src"></div>
+<h2>Busiest areas</h2>
+<ol id="top"></ol>
+<h2>How to read it</h2>
+<div id="n-all">
+<p class="note"><b>Everyone out</b> estimates people away from home in Seattle, including at work. It shows what is <b>usual</b> for this day and hour. It is not a live count, and it does not know about tonight's weather, games or concerts.</p>
+<p class="note">It combines where jobs are, where people live, where shops, restaurants, parks and schools are, and national data on what people do each hour. Downtown workers are scaled to the 147,000 a day measured from phone data in June 2026.</p>
+<p class="note">The range is our judgement of how far off it could be, about a third either way. It has not been tested against a second source yet.</p>
+</div>
+<div id="n-live" hidden>
+<p class="note"><b>Live</b> shows only the people two public feeds can see, a small slice of everyone out. Use it to see where things are moving, not how many people there are.</p>
+<p class="note">Each bus reports a fullness level, which we turn into 2 to 65 riders. When a Lime vehicle vanishes from the public list, someone probably rented it, and we assume 12-minute rides.</p>
+<p class="note" id="mix"></p>
+</div>
+<p class="note">Sources: <a href="https://lehd.ces.census.gov/">Census jobs data</a>, <a href="https://www2.census.gov/geo/docs/reference/cenpop2020/">Census population</a>, <a href="https://www.bls.gov/tus/tables/a3-2025.htm">national time use survey</a>, <a href="https://downtownseattle.org/programs-services/research/downtown-dashboard/">Downtown Seattle Association</a>, <a href="https://overturemaps.org/">Overture Maps</a>, King County Metro and Lime.</p>
+</aside>
+<script src="lib/leaflet.js"></script>
+<script>
+{
+// Assumed riders on board for each level the feed reports, from empty to full.
+const RIDERS=[2,14,30,45,60,65], NAMES=['nearly empty','many seats','few seats','standing room','packed','full'], RIDE=720;
+const LOW=.67, HIGH=1.35;   // how far off the everyone-out estimate could be (judgement)
+const HOLIDAYS=['2026-12-25','2027-01-01','2027-11-25','2027-12-25'];
+const NOSCHOOL=[['2026-12-21','2027-01-01'],['2027-01-18','2027-01-18'],['2027-02-15','2027-02-19'],['2027-04-12','2027-04-16'],['2027-05-31','2027-05-31'],['2027-06-18','2027-06-18'],['2027-06-22','2027-08-31']];
+const SLOW=[['2026-12-24','2027-01-01']];   // fewer people at desks around the holidays (assumed 60%)
+const COLLEGE=[['2026-12-19','2027-01-03']];  // college winter break (assumed dates, 30% of usual)
+const GROUPS=[['At work',['office','service']],['Eating and going out',['eat','night']],['Shopping and errands',['shop']],['Leisure and other',['fun','home']],['School and classes',['learn','school']]];
+const SMALL=['Admiral','Alaska Junction','Crown Hill','Pinehurst','Haller Lake','Maple Leaf','Madrona','Eastlake','Interbay','Uptown','High Point','Highland Park','Phinney Ridge','Ravenna','Roosevelt','Montlake','First Hill','Belltown','South Lake Union','Chinatown-ID','Laurelhurst','Bitter Lake','Mount Baker','Seward Park','Wallingford','Madison Park','Central District','Green Lake'];
+const $=i=>document.getElementById(i), riders=b=>b[2]<0?0:RIDERS[b[2]];
+let model,view='all',pts=[];
+const nice=n=>(n<100?Math.round(n):Math.round(n/10)*10).toLocaleString('en-US');
+const fmt=t=>new Date(t*1000).toLocaleString('en-US',{timeZone:'America/Los_Angeles',weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+const map=L.map('map',{zoomSnap:.25,minZoom:10,maxZoom:16,maxBounds:[[47.42,-122.52],[47.81,-122.14]],preferCanvas:true}).fitBounds([[47.535,-122.41],[47.715,-122.27]]);
+map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>').addAttribution('© OpenStreetMap contributors, Overture Maps, King County Metro');
+let geo,frames=[],at=0,now=0,timer=0,follow=true,places=[];
+
+const ramp=(()=>{const c=document.createElement('canvas');c.width=256;c.height=1;const g=c.getContext('2d'),l=g.createLinearGradient(0,0,256,0);
+ [[0,'#3a1c3c'],[.3,'#7a2f5c'],[.6,'#d9577f'],[.8,'#ff8fa3'],[1,'#fff3ee']].forEach(s=>l.addColorStop(...s));g.fillStyle=l;g.fillRect(0,0,256,1);return g.getImageData(0,0,256,1).data})();
+const Heat=L.Layer.extend({
+ onAdd(m){this.c=L.DomUtil.create('canvas','leaflet-zoom-hide');m.getPane('heat').appendChild(this.c);m.on('moveend resize',this.draw,this);this.draw()},
+ draw(){const s=map.getSize(),q=4,w=Math.ceil(s.x/q),h=Math.ceil(s.y/q),c=this.c;
+  c.width=w;c.height=h;c.style.width=w*q+'px';c.style.height=h*q+'px';L.DomUtil.setPosition(c,map.containerPointToLayerPoint([0,0]));
+  const mpp=40075016*Math.cos(47.6*Math.PI/180)/256/2**map.getZoom(),sig=(view==='all'?230:350)/mpp/q,R=Math.ceil(sig*3),v=new Float32Array(w*h);
+  for(const b of pts){const n=b[2];if(!n)continue;const p=map.latLngToContainerPoint([b[0],b[1]]),x=p.x/q,y=p.y/q;
+   for(let j=Math.max(0,Math.floor(y-R));j<Math.min(h,y+R);j++)for(let i=Math.max(0,Math.floor(x-R));i<Math.min(w,x+R);i++)v[j*w+i]+=n*Math.exp(-((i-x)**2+(j-y)**2)/(2*sig*sig))}
+  // color runs up to the busiest spot in this reading, but a very quiet city stays dim
+  let scale=60;for(const n of v)if(n>scale)scale=n;
+  const g=c.getContext('2d'),im=g.createImageData(w,h);
+  for(let k=0;k<v.length;k++){const z=Math.min(1,Math.sqrt(v[k]/scale)),o=Math.round(z*255)*4;im.data[k*4]=ramp[o];im.data[k*4+1]=ramp[o+1];im.data[k*4+2]=ramp[o+2];im.data[k*4+3]=Math.min(1,z*1.5)*225}
+  g.putImageData(im,0,0)}});
+map.createPane('heat').style.zIndex=450;map.createPane('names').style.zIndex=460;
+map.getPane('heat').style.pointerEvents='none';
+const heat=new Heat();
+
+const near=(la,lo)=>{let best=null,d=1/0;for(const n in geo.hood){const h=geo.hood[n],e=(h[0]-la)**2+((h[1]-lo)*.674)**2;if(e<d){d=e;best=n}}return d<.018**2?best:null};
+const inside=(la,lo)=>{let r=false;for(const p of geo.city)for(let i=0,j=p.length-1;i<p.length;j=i++)if((p[i][0]>la)!==(p[j][0]>la)&&lo<(p[j][1]-p[i][1])*(la-p[i][0])/(p[j][0]-p[i][0])+p[i][1])r=!r;return r};
+const clock=t=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',weekday:'short',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(t).map(x=>[x.type,x.value]));return{date:`${p.year}-${p.month}-${p.day}`,wd:p.weekday,h:+p.hour+p.minute/60}};
+const within=(d,l)=>l.some(([a,b])=>d>=a&&d<=b);
+// Usual people out at decimal hour h on a date, as points of [lat, lon, people] plus totals by activity.
+function usual(date,wd,h){const day=model.days[HOLIDAYS.includes(date)?'holiday':wd==='Sat'?'sat':wd==='Sun'?'sun':'weekday'];
+ const x=(h+23.5)%24,i=Math.floor(x),w=x-i;     // survey values describe the middle of each hour
+ const k=model.fields.map((f,n)=>{const c=model.curves[f];return(c[i]*(1-w)+c[(i+1)%24]*w)*day[f]*(n<2?1:1e-6)*(f==='school'&&within(date,NOSCHOOL)?0:1)*(f==='office'&&within(date,SLOW)?.6:1)*(f==='learn'&&within(date,COLLEGE)?.3:1)});
+ const by={};const pts=model.cells.map(c=>{let s=0;for(let n=0;n<k.length;n++){const v=c[n+2]*k[n];s+=v;const f=model.fields[n];by[f]=(by[f]||0)+v}return[c[0],c[1],s]});return{pts,by}}
+// What one live reading shows: bus riders, plus people on scooters in the last 12 minutes.
+function live(i){const f=frames[i],bus=f.b.map(b=>[b[0],b[1],riders(b)]),ride=[];let sec=0,ev=[];
+ for(let j=i;j>=0&&f.t-frames[j].t<RIDE;j--){const s=frames[j].s;if(s){sec+=s.sec;ev.push(...s.start,...s.end.map(p=>[...p,1]))}}
+ if(sec){const n=ev.filter(p=>!p[2]).length*RIDE/sec;for(const p of ev)ride.push([p[0],p[1],n/ev.length])}
+ return{bus,ride,sec}}
+const big=n=>n<1000?Math.round(n/10)*10:n<20000?Math.round(n/500)*500:Math.round(n/5000)*5000, say=n=>big(n).toLocaleString('en-US'), range=n=>say(n*LOW)+' to '+say(n*HIGH);
+const rows=l=>$('src').replaceChildren(...l.map(([n,v])=>{const d=document.createElement('div'),a=document.createElement('span'),b=document.createElement('b');a.textContent=n;b.textContent=v;d.append(a,b);return d}));
+const sumIn=l=>l.reduce((s,p)=>s+(inside(p[0],p[1])?p[2]:0),0);
+function show(i){at=i;let when;
+ if(view==='all'){const t=clock(Date.now()),h=i===now?t.h:i%24,u=usual(t.date,t.wd,h);pts=u.pts;
+  when=new Date(Date.UTC(2020,0,1,Math.floor(h),Math.floor(h%1*60))).toLocaleTimeString('en-US',{timeZone:'UTC',hour:'numeric',minute:'2-digit'});
+  $('stamp').textContent=(i===now?'Now, ':'Today at ')+when+', usual for this day and hour';
+  const n=pts.reduce((s,p)=>s+p[2],0);$('total').textContent=range(n);$('what').textContent='people out in Seattle, estimated';
+  rows(GROUPS.map(([g,fs])=>{const v=fs.reduce((s,f)=>s+u.by[f],0);return[g,v<50?'almost none':'~'+say(v)]}))}
+ else{if(!frames.length){pts=[];$('stamp').textContent='No live readings could be loaded.';$('total').textContent='–';heat.draw();return}
+  const f=frames[i],last=i===frames.length-1,age=Date.now()/1000-f.t,l=live(i);pts=[...l.bus,...l.ride];when=fmt(f.t);
+  $('stamp').textContent=when+(last&&age<1500?', live':last?', latest saved reading':', replay');
+  $('total').textContent='~'+nice(sumIn(pts));$('what').textContent='people these two feeds can see, not everyone who is out';
+  rows([['On buses','~'+nice(sumIn(l.bus))],['On Lime scooters and bikes',l.sec?'~'+nice(sumIn(l.ride)):'measuring…']]);
+  const city=f.b.filter(b=>inside(b[0],b[1])),c=RIDERS.map((_,k)=>city.filter(b=>b[2]===k).length),un=city.filter(b=>b[2]<0).length;
+  $('mix').textContent=`In this reading, ${city.length} buses are in Seattle: `+c.map((n,k)=>n?`${n} ${NAMES[k]}`:'').filter(Boolean).join(', ')+(un?`, ${un} not reporting`:'')+'.'}
+ const sum={};for(const p of pts){if(view==='live'&&!inside(p[0],p[1]))continue;const n=near(p[0],p[1]);if(n)sum[n]=(sum[n]||0)+p[2]}
+ places=Object.entries(sum).sort((a,b)=>b[1]-a[1]).slice(0,6);
+ $('top').replaceChildren(...places.map(([n,v])=>{const li=document.createElement('li'),b=document.createElement('button'),s=document.createElement('span'),k=document.createElement('b'),m=document.createElement('i');
+  s.textContent=n;k.textContent='~'+(view==='all'?say(v):nice(v));m.style.width=v/places[0][1]*100+'%';b.append(s,k,m);b.onclick=()=>map.flyTo(geo.hood[n],14);li.append(b);return li}));
+ $('slide').value=i;$('slide').setAttribute('aria-valuetext',when);heat.draw()}
+const size=()=>view==='all'?24:frames.length;
+// The day view has one step per hour; the current hour's step shows the exact time now.
+function setView(v){stop();view=v;for(const k of['all','live']){$('v-'+k).setAttribute('aria-pressed',k===v);$('n-'+k).hidden=k!==v}
+ now=Math.floor(clock(Date.now()).h);follow=true;$('slide').max=Math.max(0,size()-1);$('play').disabled=size()<2;show(v==='all'?now:Math.max(0,frames.length-1))}
+$('v-all').onclick=()=>setView('all');$('v-live').onclick=()=>setView('live');
+function stop(){clearInterval(timer);timer=0;$('play').textContent='Play'}
+$('play').onclick=()=>{if(timer)return stop();$('play').textContent='Pause';if(at>=size()-1)show(0);timer=setInterval(()=>{if(at>=size()-1){stop();follow=view==='live'}else show(at+1)},view==='all'?700:500)};
+$('slide').oninput=e=>{stop();follow=+e.target.value===(view==='all'?now:frames.length-1);show(+e.target.value)};
+// On GitHub Pages, readings come from the repository's "live" branch; elsewhere, from the saved copy.
+const host=location.hostname.match(/^(.+)\.github\.io$/), LIVE=host?`https://raw.githubusercontent.com/${host[1]}/${location.pathname.split('/')[1]}/live/latest.json`:'data/latest.json';
+async function load(){const seen=frames[at]?.t;
+ try{const r=await fetch(LIVE,{cache:'no-store'});if(r.ok)frames=(await r.json()).frames}catch(e){}
+ if(timer)return;
+ if(view==='all'){if(follow){now=Math.floor(clock(Date.now()).h);show(now)}}
+ else{$('slide').max=Math.max(0,frames.length-1);const keep=frames.findIndex(f=>f.t===seen);show(follow||keep<0?Math.max(0,frames.length-1):keep)}}
+(async()=>{try{[geo,model]=await Promise.all(['data/geo.json','data/model.json'].map(async u=>(await fetch(u)).json()))}catch(e){$('stamp').textContent='Could not load the map. Reload to try again.';return}
+ L.polygon(geo.city,{stroke:false,fillColor:'#2b1c33',fillOpacity:1,interactive:false}).addTo(map);
+ L.polygon(geo.park,{stroke:false,fillColor:'#33263a',fillOpacity:1,interactive:false}).addTo(map);
+ L.polygon(geo.water,{stroke:false,fillColor:'#120a16',fillOpacity:1,interactive:false}).addTo(map);
+ L.polyline(geo.lines,{color:'#5d4a69',weight:1,interactive:false,smoothFactor:1}).addTo(map);
+ for(const n in geo.hood){const s=document.createElement('span');s.textContent=n;L.marker(geo.hood[n],{pane:'names',interactive:false,keyboard:false,icon:L.divIcon({className:'hood'+(SMALL.includes(n)?' small':''),html:s,iconSize:[0,0]})}).addTo(map)}
+ const z=()=>$('map').classList.toggle('far',map.getZoom()<12.75);map.on('zoomend',z);z();
+ heat.addTo(map);setView('all');await load();setInterval(load,60000)})();
+}
+</script></body></html>
