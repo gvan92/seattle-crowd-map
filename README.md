@@ -17,7 +17,7 @@ Judgement calls to check later, marked "(assumed)" in `prep/model.py`: attendanc
 The estimate does not use the live feeds yet. That needs a few weeks of saved readings to know what normal looks like.
 
 ## Live view assumptions
-Riders per bus level 2/14/30/45/60/65; 12-minute scooter rides. Per highway sensor, 20/70/100/170 people from wide open to stop and go (assumes about half a mile of road per sensor). At ferry docks, 1.5 people per car space taken; walk-on passengers are not counted.
+Riders per bus level 2/14/30/45/60/65; 12-minute scooter rides. Per highway sensor, 40/70/100/170 people from wide open to stop and go, with wide open scaled down at quiet hours (assumes about half a mile of road per sensor). At ferry docks, 1.5 people per car space taken; walk-on passengers are not counted.
 
 ## Source notes
 - Paid parking is 1 to 3 days late (last-48-hours set jzyn-cn4n, last-30-days set xkas-9n43), so it is a pattern, not live.

@@ -64,7 +64,7 @@ a{color:var(--hot)}
 <div id="n-live" hidden>
 <p class="note"><b>Live</b> shows only the people a few public feeds can see, a small slice of everyone out. Use it to see where things are moving, not how many people there are.</p>
 <p class="note">Each bus reports a fullness level, which we turn into 2 to 65 riders. When a Lime vehicle vanishes from the public list, someone probably rented it, and we assume 12-minute rides.</p>
-<p class="note">When highway and ferry readings are listed, each road sensor's traffic level becomes 20 to 170 people nearby, and each car space taken at a ferry dock counts as 1.5 people. Walk-on ferry riders are not counted.</p>
+<p class="note">When highway and ferry readings are listed, each road sensor's traffic level becomes 40 to 170 people nearby, with free-flowing roads counted lower at night, and each car space taken at a ferry dock counts as 1.5 people. Walk-on ferry riders are not counted.</p>
 <p class="note" id="mix"></p>
 </div>
 <p class="note">Sources: <a href="https://lehd.ces.census.gov/">Census jobs data</a>, <a href="https://www2.census.gov/geo/docs/reference/cenpop2020/">Census population</a>, <a href="https://www.bls.gov/tus/tables/a3-2025.htm">national time use survey</a>, <a href="https://downtownseattle.org/programs-services/research/downtown-dashboard/">Downtown Seattle Association</a>, <a href="https://overturemaps.org/">Overture Maps</a>, team and venue schedules, Washington State DOT, King County Metro and Lime.</p>
@@ -75,7 +75,9 @@ a{color:var(--hot)}
 // Assumed riders on board for each level the feed reports, from empty to full.
 const RIDERS=[2,14,30,45,60,65], NAMES=['nearly empty','many seats','few seats','standing room','packed','full'], RIDE=720;
 // Assumed people near each highway sensor by level (wide open to stop and go), and per car at a ferry dock.
-const ROAD=[0,20,70,100,170], PERCAR=1.5;
+const ROAD=[0,40,70,100,170], PERCAR=1.5;
+// "Wide open" can mean a steady daytime flow or an empty road, so it is scaled by the usual share of peak traffic each hour (assumed).
+const FLOW=[.14,.09,.08,.09,.18,.45,.8,1,1,.9,.88,.92,.95,.95,1,1,1,1,.9,.7,.55,.48,.38,.25];
 const LOW=.67, HIGH=1.35;   // how far off the everyone-out estimate could be (judgement)
 const HOLIDAYS=['2026-12-25','2027-01-01','2027-11-25','2027-12-25'];
 const NOSCHOOL=[['2026-12-21','2027-01-01'],['2027-01-18','2027-01-18'],['2027-02-15','2027-02-19'],['2027-04-12','2027-04-16'],['2027-05-31','2027-05-31'],['2027-06-18','2027-06-18'],['2027-06-22','2027-08-31']];
@@ -124,7 +126,7 @@ const there=(e,t)=>Math.max(0,Math.min(1,(t-e.t+5400)/5400,(e.end+2700-t)/2700))
 function live(i){const f=frames[i],bus=f.b.map(b=>[b[0],b[1],riders(b)]),ride=[];let sec=0,ev=[];
  for(let j=i;j>=0&&f.t-frames[j].t<RIDE;j--){const s=frames[j].s;if(s){sec+=s.sec;ev.push(...s.start,...s.end.map(p=>[...p,1]))}}
  if(sec){const n=ev.filter(p=>!p[2]).length*RIDE/sec;for(const p of ev)ride.push([p[0],p[1],n/ev.length])}
- return{bus,ride,sec,road:(f.r||[]).map(p=>[p[0],p[1],ROAD[p[2]]]),dock:(f.f||[]).map(p=>[p[0],p[1],p[2]*PERCAR])}}
+ return{bus,ride,sec,road:(f.r||[]).map(p=>[p[0],p[1],ROAD[p[2]]*(p[2]===1?FLOW[Math.floor(clock(f.t*1000).h)]:1)]),dock:(f.f||[]).map(p=>[p[0],p[1],p[2]*PERCAR])}}
 const big=n=>n<1000?Math.round(n/10)*10:n<20000?Math.round(n/500)*500:Math.round(n/5000)*5000, say=n=>big(n).toLocaleString('en-US'), range=n=>say(n*LOW)+' to '+say(n*HIGH);
 const rows=l=>$('src').replaceChildren(...l.map(([n,v])=>{const d=document.createElement('div'),a=document.createElement('span'),b=document.createElement('b');a.textContent=n;b.textContent=v;d.append(a,b);return d}));
 const sumIn=l=>l.reduce((s,p)=>s+(inside(p[0],p[1])?p[2]:0),0);
@@ -140,7 +142,7 @@ function show(i){at=i;let when;
   const f=frames[i],last=i===frames.length-1,age=Date.now()/1000-f.t,l=live(i);pts=[...l.bus,...l.ride,...l.road,...l.dock];when=fmt(f.t);
   $('stamp').textContent=when+(last&&age<1500?', live':last?', latest saved reading':', replay');
   $('total').textContent='~'+nice(sumIn(pts));$('what').textContent='people these feeds can see, not everyone who is out';
-  rows([['On buses','~'+nice(sumIn(l.bus))],['On Lime scooters and bikes',l.sec?'~'+nice(sumIn(l.ride)):'measuring…'],...(f.r?[['On highways','~'+nice(sumIn(l.road))]]:[]),...(f.f?[['In cars at ferry docks','~'+nice(l.dock.reduce((s,p)=>s+p[2],0))]]:[])]);
+  rows([['On buses','~'+nice(sumIn(l.bus))],['On Lime scooters and bikes',l.sec?'~'+nice(sumIn(l.ride)):'measuring…'],...(f.r?[['On highways','~'+nice(sumIn(l.road))]]:[]),...(f.f?.length?[['In cars at ferry docks','~'+nice(l.dock.reduce((s,p)=>s+p[2],0))]]:[])]);
   const city=f.b.filter(b=>inside(b[0],b[1])),c=RIDERS.map((_,k)=>city.filter(b=>b[2]===k).length),un=city.filter(b=>b[2]<0).length;
   $('mix').textContent=`In this reading, ${city.length} buses are in Seattle: `+c.map((n,k)=>n?`${n} ${NAMES[k]}`:'').filter(Boolean).join(', ')+(un?`, ${un} not reporting`:'')+'.'}
  const sum={};for(const p of pts){if(view==='live'&&!inside(p[0],p[1]))continue;const n=near(p[0],p[1]);if(n)sum[n]=(sum[n]||0)+p[2]}
