@@ -1355,3 +1355,15 @@ time,camera,status,people,still,vehicles
 1798048352,1_Yesler_EW,ok,2,0,8
 1798048352,3_Yesler_NS,ok,6,0,5
 1798048352,12_E_Madison_1,ok,3,0,4
+1798048652,1_Stewart_NS,ok,6,1,15
+1798048652,3_Stewart_NS,ok,2,0,1
+1798048652,2_Pike_NS,unchanged,,,
+1798048652,2_Pike_EW,unchanged,,,
+1798048652,1_Union_NS,ok,7,0,11
+1798048652,3_Union_SWC,unchanged,,,
+1798048652,5_Pike_NS,unchanged,,,
+1798048652,5_Pine_NS,unchanged,,,
+1798048652,Alaskan_Union,ok,7,0,12
+1798048652,1_Yesler_EW,unchanged,,,
+1798048652,3_Yesler_NS,ok,8,0,6
+1798048652,12_E_Madison_1,unchanged,,,
