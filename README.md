@@ -4,6 +4,7 @@
 - `collect.py [folder] [readings] [seconds between]`: takes live readings (Metro buses + Lime scooters/bikes). Needs only Python 3.
 - `.github/workflows/collect.yml`: runs the collector about every 10 minutes. The last hour goes to the `live` branch (overwritten each time); every reading is kept on the `history` branch.
 - `.github/workflows/pages.yml`: puts `site/` online whenever it changes.
+- `events.py`: today's concerts, games and shows from Ticketmaster, with crowds guessed from venue size. Needs the `TICKETMASTER_KEY` repository secret. Capacities are published figures; the share filled and the 300 used for unknown venues are assumptions.
 - `prep/`: one-off scripts that built `geo.json` (map shapes) and `model.json` (usual number of people out). They use scratch paths and need editing to rerun.
 
 ## How "Everyone out" works

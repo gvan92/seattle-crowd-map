@@ -4,11 +4,12 @@ set -euo pipefail
 out=$(mktemp -d); mkdir -p "$out/live"
 git fetch -q origin live 2>/dev/null && git show FETCH_HEAD:latest.json > "$out/live/latest.json" || rm -f "$out/live/latest.json"
 python3 collect.py "$out" "${READINGS:-3}" "${GAP:-75}"
+python3 events.py "$out" || true      # the map still works without events
 
 git worktree prune
 live=$(mktemp -d); git worktree add -q --detach "$live"
-( cd "$live"; git checkout -q --orphan live-new; git rm -rfq .; cp "$out/live/latest.json" .
-  git add latest.json; git commit -qm "Latest readings"; git push -qf origin HEAD:live )
+( cd "$live"; git checkout -q --orphan live-new; git rm -rfq .; cp "$out"/live/*.json .
+  git add -A; git commit -qm "Latest readings"; git push -qf origin HEAD:live )
 
 hist=$(mktemp -d); git worktree add -q --detach "$hist"
 ( cd "$hist"

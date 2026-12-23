@@ -22,6 +22,7 @@ ol{list-style:none;margin:0;padding:0}
 ol button{display:grid;grid-template-columns:1fr auto;gap:2px 12px;width:100%;min-height:44px;padding:8px 0;background:none;border:0;border-bottom:1px solid var(--rule);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
 ol i{grid-column:1/-1;height:4px;border-radius:0 4px 4px 0;background:var(--hot)}
 ol b{font-weight:500;font-variant-numeric:tabular-nums}
+#evs{list-style:none;margin:0;padding:0}#evs li{display:grid;grid-template-columns:1fr auto;gap:0 12px;padding:9px 0;border-bottom:1px solid var(--rule)}#evs a{overflow-wrap:anywhere}#evs b{font-weight:500}#evs small{grid-column:1/-1;font-size:13px;color:var(--soft)}
 .time{display:flex;gap:12px;align-items:center;margin-top:18px}
 #play{flex:none;min-width:76px;min-height:44px;border:1px solid var(--hot);border-radius:22px;background:none;color:var(--ink);font:500 16px Inter,sans-serif;cursor:pointer}
 #slide{flex:1;height:44px;accent-color:var(--hot)}
@@ -51,11 +52,12 @@ a{color:var(--hot)}
 <div id="key">Quiet <span></span> Busiest spot</div>
 <h2>What they are doing</h2>
 <div id="src"></div>
+<div id="ev" hidden><h2>Events today</h2><ul id="evs"></ul></div>
 <h2>Busiest areas</h2>
 <ol id="top"></ol>
 <h2>How to read it</h2>
 <div id="n-all">
-<p class="note"><b>Everyone out</b> estimates people away from home in Seattle, including at work. It shows what is <b>usual</b> for this day and hour. It is not a live count, and it does not know about tonight's weather, games or concerts.</p>
+<p class="note"><b>Everyone out</b> estimates people away from home in Seattle, including at work. It shows what is <b>usual</b> for this day and hour. It is not a live count, and it does not know about today's weather. When events are listed, their crowds are guessed from the size of each venue and added on top.</p>
 <p class="note">It combines where jobs are, where people live, where shops, restaurants, parks and schools are, and national data on what people do each hour. Downtown workers are scaled to the 147,000 a day measured from phone data in June 2026.</p>
 <p class="note">The range is our judgement of how far off it could be, about a third either way. It has not been tested against a second source yet.</p>
 </div>
@@ -64,7 +66,7 @@ a{color:var(--hot)}
 <p class="note">Each bus reports a fullness level, which we turn into 2 to 65 riders. When a Lime vehicle vanishes from the public list, someone probably rented it, and we assume 12-minute rides.</p>
 <p class="note" id="mix"></p>
 </div>
-<p class="note">Sources: <a href="https://lehd.ces.census.gov/">Census jobs data</a>, <a href="https://www2.census.gov/geo/docs/reference/cenpop2020/">Census population</a>, <a href="https://www.bls.gov/tus/tables/a3-2025.htm">national time use survey</a>, <a href="https://downtownseattle.org/programs-services/research/downtown-dashboard/">Downtown Seattle Association</a>, <a href="https://overturemaps.org/">Overture Maps</a>, King County Metro and Lime.</p>
+<p class="note">Sources: <a href="https://lehd.ces.census.gov/">Census jobs data</a>, <a href="https://www2.census.gov/geo/docs/reference/cenpop2020/">Census population</a>, <a href="https://www.bls.gov/tus/tables/a3-2025.htm">national time use survey</a>, <a href="https://downtownseattle.org/programs-services/research/downtown-dashboard/">Downtown Seattle Association</a>, <a href="https://overturemaps.org/">Overture Maps</a>, Ticketmaster, King County Metro and Lime.</p>
 </aside>
 <script src="lib/leaflet.js"></script>
 <script>
@@ -79,7 +81,7 @@ const COLLEGE=[['2026-12-19','2027-01-03']];  // college winter break (assumed d
 const GROUPS=[['At work',['office','service']],['Eating and going out',['eat','night']],['Shopping and errands',['shop']],['Leisure and other',['fun','home']],['School and classes',['learn','school']]];
 const SMALL=['Admiral','Alaska Junction','Crown Hill','Pinehurst','Haller Lake','Maple Leaf','Madrona','Eastlake','Interbay','Uptown','High Point','Highland Park','Phinney Ridge','Ravenna','Roosevelt','Montlake','First Hill','Belltown','South Lake Union','Chinatown-ID','Laurelhurst','Bitter Lake','Mount Baker','Seward Park','Wallingford','Madison Park','Central District','Green Lake'];
 const $=i=>document.getElementById(i), riders=b=>b[2]<0?0:RIDERS[b[2]];
-let model,view='all',pts=[];
+let model,events=[],view='all',pts=[];
 const nice=n=>(n<100?Math.round(n):Math.round(n/10)*10).toLocaleString('en-US');
 const fmt=t=>new Date(t*1000).toLocaleString('en-US',{timeZone:'America/Los_Angeles',weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 const map=L.map('map',{zoomSnap:.25,minZoom:10,maxZoom:16,maxBounds:[[47.42,-122.52],[47.81,-122.14]],preferCanvas:true}).fitBounds([[47.535,-122.41],[47.715,-122.27]]);
@@ -113,6 +115,8 @@ function usual(date,wd,h){const day=model.days[HOLIDAYS.includes(date)?'holiday'
  const x=(h+23.5)%24,i=Math.floor(x),w=x-i;     // survey values describe the middle of each hour
  const k=model.fields.map((f,n)=>{const c=model.curves[f];return(c[i]*(1-w)+c[(i+1)%24]*w)*day[f]*(n<2?1:1e-6)*(f==='school'&&within(date,NOSCHOOL)?0:1)*(f==='office'&&within(date,SLOW)?.6:1)*(f==='learn'&&within(date,COLLEGE)?.3:1)});
  const by={};const pts=model.cells.map(c=>{let s=0;for(let n=0;n<k.length;n++){const v=c[n+2]*k[n];s+=v;const f=model.fields[n];by[f]=(by[f]||0)+v}return[c[0],c[1],s]});return{pts,by}}
+// Share of an event's crowd that is there at time t (seconds): filling for 1.5 hours before, emptying for 45 minutes after.
+const there=(e,t)=>Math.max(0,Math.min(1,(t-e.t+5400)/5400,(e.end+2700-t)/2700));
 // What one live reading shows: bus riders, plus people on scooters in the last 12 minutes.
 function live(i){const f=frames[i],bus=f.b.map(b=>[b[0],b[1],riders(b)]),ride=[];let sec=0,ev=[];
  for(let j=i;j>=0&&f.t-frames[j].t<RIDE;j--){const s=frames[j].s;if(s){sec+=s.sec;ev.push(...s.start,...s.end.map(p=>[...p,1]))}}
@@ -122,12 +126,14 @@ const big=n=>n<1000?Math.round(n/10)*10:n<20000?Math.round(n/500)*500:Math.round
 const rows=l=>$('src').replaceChildren(...l.map(([n,v])=>{const d=document.createElement('div'),a=document.createElement('span'),b=document.createElement('b');a.textContent=n;b.textContent=v;d.append(a,b);return d}));
 const sumIn=l=>l.reduce((s,p)=>s+(inside(p[0],p[1])?p[2]:0),0);
 function show(i){at=i;let when;
- if(view==='all'){const t=clock(Date.now()),h=i===now?t.h:i%24,u=usual(t.date,t.wd,h);pts=u.pts;
+ if(view==='all'){const t=clock(Date.now()),h=i===now?t.h:i%24,u=usual(t.date,t.wd,h),at=Date.now()/1000+(h-t.h)*3600,ev=events.map(e=>[...e.at,e.people*there(e,at)]).filter(p=>p[2]>0),evN=ev.reduce((s,p)=>s+p[2],0);pts=[...u.pts,...ev];
   when=new Date(Date.UTC(2020,0,1,Math.floor(h),Math.floor(h%1*60))).toLocaleTimeString('en-US',{timeZone:'UTC',hour:'numeric',minute:'2-digit'});
   $('stamp').textContent=(i===now?'Now, ':'Today at ')+when+', usual for this day and hour';
   const n=pts.reduce((s,p)=>s+p[2],0);$('total').textContent=range(n);$('what').textContent='people out in Seattle, estimated';
-  rows(GROUPS.map(([g,fs])=>{const v=fs.reduce((s,f)=>s+u.by[f],0);return[g,v<50?'almost none':'~'+say(v)]}))}
- else{if(!frames.length){pts=[];$('stamp').textContent='No live readings could be loaded.';$('total').textContent='–';heat.draw();return}
+  rows(GROUPS.map(([g,fs])=>{const v=fs.reduce((s,f)=>s+u.by[f],0);return[g,v<50?'almost none':'~'+say(v)]}).concat(evN>=50?[['Concerts, games and shows','~'+say(evN)]]:[]));
+  const today=events.filter(e=>clock(e.t*1000).date===t.date).sort((a,b)=>b.people-a.people).slice(0,8);$('ev').hidden=!today.length;
+  $('evs').replaceChildren(...today.map(e=>{const li=document.createElement('li'),a=document.createElement('a'),b=document.createElement('b'),s=document.createElement('small');a.textContent=e.name;if(/^https:\/\//.test(e.url))a.href=e.url;b.textContent='~'+say(e.people);s.textContent=e.venue+', '+new Date(e.t*1000).toLocaleTimeString('en-US',{timeZone:'America/Los_Angeles',hour:'numeric',minute:'2-digit'})+(e.known?'':', venue size unknown');li.append(a,b,s);return li}))}
+ else{$('ev').hidden=true;if(!frames.length){pts=[];$('stamp').textContent='No live readings could be loaded.';$('total').textContent='–';heat.draw();return}
   const f=frames[i],last=i===frames.length-1,age=Date.now()/1000-f.t,l=live(i);pts=[...l.bus,...l.ride];when=fmt(f.t);
   $('stamp').textContent=when+(last&&age<1500?', live':last?', latest saved reading':', replay');
   $('total').textContent='~'+nice(sumIn(pts));$('what').textContent='people these two feeds can see, not everyone who is out';
@@ -151,6 +157,7 @@ $('slide').oninput=e=>{stop();follow=+e.target.value===(view==='all'?now:frames.
 const host=location.hostname.match(/^(.+)\.github\.io$/), LIVE=host?`https://raw.githubusercontent.com/${host[1]}/${location.pathname.split('/')[1]}/live/latest.json`:'data/latest.json';
 async function load(){const seen=frames[at]?.t;
  try{const r=await fetch(LIVE,{cache:'no-store'});if(r.ok)frames=(await r.json()).frames}catch(e){}
+ try{const r=await fetch(LIVE.replace('latest.json','events.json'),{cache:'no-store'});if(r.ok)events=(await r.json()).events.filter(e=>inside(e.at[0],e.at[1]))}catch(e){}
  if(timer)return;
  if(view==='all'){if(follow){now=Math.floor(clock(Date.now()).h);show(now)}}
  else{$('slide').max=Math.max(0,frames.length-1);const keep=frames.findIndex(f=>f.t===seen);show(follow||keep<0?Math.max(0,frames.length-1):keep)}}
