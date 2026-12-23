@@ -14,6 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - env:
+          WSDOT_ACCESS_CODE: ${{ secrets.WSDOT_ACCESS_CODE }}
           TICKETMASTER_KEY: ${{ secrets.TICKETMASTER_KEY }}
         run: |
           git config user.name "github-actions[bot]"

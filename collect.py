@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Fetch the live King County Metro bus feed and Lime scooter/bike feed once, keep the last hour for the map,
 and append one line per reading to a daily history file.  Standard library only."""
-import json, math, sys, time, gzip, pathlib, urllib.request
+import json, math, os, sys, time, gzip, pathlib, urllib.request, urllib.parse
+import wsdot
 
 FEED = "https://s3.amazonaws.com/kcm-alerts-realtime-prod/vehiclepositions_enhanced.json"
 LIME = "https://data.lime.bike/api/partners/v2/gbfs/seattle/free_bike_status"
@@ -79,8 +80,12 @@ def read_once(out):
             f["s"] = trips
     except Exception as e:                       # buses alone still make a map
         print("scooter feed failed:", e)
+    code = os.environ.get("WSDOT_ACCESS_CODE", "").strip()
+    if code:
+        f.update(wsdot.read(get, urllib.parse.quote(code), f["t"], AREA))
     print("saved" if save(f, out) else "no change", f["t"], len(f["b"]), "buses",
-          {k: v if k == "sec" else len(v) for k, v in f.get("s", {}).items()}, flush=True)
+          {k: v if k == "sec" else len(v) for k, v in f.get("s", {}).items()},
+          "roads", len(f.get("r", [])), "docks", [d[2] for d in f.get("f", [])], flush=True)
 
 
 if __name__ == "__main__":

@@ -44,7 +44,7 @@ a{color:var(--hot)}
 <div id="map" aria-label="Map of estimated crowds in Seattle"></div>
 <aside>
 <h1>Seattle crowds</h1>
-<div id="views" role="group" aria-label="What to show"><button id="v-all" aria-pressed="true">Everyone out</button><button id="v-live" aria-pressed="false">Live buses and scooters</button></div>
+<div id="views" role="group" aria-label="What to show"><button id="v-all" aria-pressed="true">Everyone out</button><button id="v-live" aria-pressed="false">Live readings</button></div>
 <p id="stamp" role="status">Loading…</p>
 <div id="total">–</div>
 <p id="what"></p>
@@ -62,17 +62,20 @@ a{color:var(--hot)}
 <p class="note">The range is our judgement of how far off it could be, about a third either way. It has not been tested against a second source yet.</p>
 </div>
 <div id="n-live" hidden>
-<p class="note"><b>Live</b> shows only the people two public feeds can see, a small slice of everyone out. Use it to see where things are moving, not how many people there are.</p>
+<p class="note"><b>Live</b> shows only the people a few public feeds can see, a small slice of everyone out. Use it to see where things are moving, not how many people there are.</p>
 <p class="note">Each bus reports a fullness level, which we turn into 2 to 65 riders. When a Lime vehicle vanishes from the public list, someone probably rented it, and we assume 12-minute rides.</p>
+<p class="note">When highway and ferry readings are listed, each road sensor's traffic level becomes 20 to 170 people nearby, and each car space taken at a ferry dock counts as 1.5 people. Walk-on ferry riders are not counted.</p>
 <p class="note" id="mix"></p>
 </div>
-<p class="note">Sources: <a href="https://lehd.ces.census.gov/">Census jobs data</a>, <a href="https://www2.census.gov/geo/docs/reference/cenpop2020/">Census population</a>, <a href="https://www.bls.gov/tus/tables/a3-2025.htm">national time use survey</a>, <a href="https://downtownseattle.org/programs-services/research/downtown-dashboard/">Downtown Seattle Association</a>, <a href="https://overturemaps.org/">Overture Maps</a>, Ticketmaster, King County Metro and Lime.</p>
+<p class="note">Sources: <a href="https://lehd.ces.census.gov/">Census jobs data</a>, <a href="https://www2.census.gov/geo/docs/reference/cenpop2020/">Census population</a>, <a href="https://www.bls.gov/tus/tables/a3-2025.htm">national time use survey</a>, <a href="https://downtownseattle.org/programs-services/research/downtown-dashboard/">Downtown Seattle Association</a>, <a href="https://overturemaps.org/">Overture Maps</a>, Ticketmaster, Washington State DOT, King County Metro and Lime.</p>
 </aside>
 <script src="lib/leaflet.js"></script>
 <script>
 {
 // Assumed riders on board for each level the feed reports, from empty to full.
 const RIDERS=[2,14,30,45,60,65], NAMES=['nearly empty','many seats','few seats','standing room','packed','full'], RIDE=720;
+// Assumed people near each highway sensor by level (wide open to stop and go), and per car at a ferry dock.
+const ROAD=[0,20,70,100,170], PERCAR=1.5;
 const LOW=.67, HIGH=1.35;   // how far off the everyone-out estimate could be (judgement)
 const HOLIDAYS=['2026-12-25','2027-01-01','2027-11-25','2027-12-25'];
 const NOSCHOOL=[['2026-12-21','2027-01-01'],['2027-01-18','2027-01-18'],['2027-02-15','2027-02-19'],['2027-04-12','2027-04-16'],['2027-05-31','2027-05-31'],['2027-06-18','2027-06-18'],['2027-06-22','2027-08-31']];
@@ -121,7 +124,7 @@ const there=(e,t)=>Math.max(0,Math.min(1,(t-e.t+5400)/5400,(e.end+2700-t)/2700))
 function live(i){const f=frames[i],bus=f.b.map(b=>[b[0],b[1],riders(b)]),ride=[];let sec=0,ev=[];
  for(let j=i;j>=0&&f.t-frames[j].t<RIDE;j--){const s=frames[j].s;if(s){sec+=s.sec;ev.push(...s.start,...s.end.map(p=>[...p,1]))}}
  if(sec){const n=ev.filter(p=>!p[2]).length*RIDE/sec;for(const p of ev)ride.push([p[0],p[1],n/ev.length])}
- return{bus,ride,sec}}
+ return{bus,ride,sec,road:(f.r||[]).map(p=>[p[0],p[1],ROAD[p[2]]]),dock:(f.f||[]).map(p=>[p[0],p[1],p[2]*PERCAR])}}
 const big=n=>n<1000?Math.round(n/10)*10:n<20000?Math.round(n/500)*500:Math.round(n/5000)*5000, say=n=>big(n).toLocaleString('en-US'), range=n=>say(n*LOW)+' to '+say(n*HIGH);
 const rows=l=>$('src').replaceChildren(...l.map(([n,v])=>{const d=document.createElement('div'),a=document.createElement('span'),b=document.createElement('b');a.textContent=n;b.textContent=v;d.append(a,b);return d}));
 const sumIn=l=>l.reduce((s,p)=>s+(inside(p[0],p[1])?p[2]:0),0);
@@ -134,10 +137,10 @@ function show(i){at=i;let when;
   const today=events.filter(e=>clock(e.t*1000).date===t.date).sort((a,b)=>b.people-a.people).slice(0,8);$('ev').hidden=!today.length;
   $('evs').replaceChildren(...today.map(e=>{const li=document.createElement('li'),a=document.createElement('a'),b=document.createElement('b'),s=document.createElement('small');a.textContent=e.name;if(/^https:\/\//.test(e.url))a.href=e.url;b.textContent='~'+say(e.people);s.textContent=e.venue+', '+new Date(e.t*1000).toLocaleTimeString('en-US',{timeZone:'America/Los_Angeles',hour:'numeric',minute:'2-digit'})+(e.known?'':', venue size unknown');li.append(a,b,s);return li}))}
  else{$('ev').hidden=true;if(!frames.length){pts=[];$('stamp').textContent='No live readings could be loaded.';$('total').textContent='–';heat.draw();return}
-  const f=frames[i],last=i===frames.length-1,age=Date.now()/1000-f.t,l=live(i);pts=[...l.bus,...l.ride];when=fmt(f.t);
+  const f=frames[i],last=i===frames.length-1,age=Date.now()/1000-f.t,l=live(i);pts=[...l.bus,...l.ride,...l.road,...l.dock];when=fmt(f.t);
   $('stamp').textContent=when+(last&&age<1500?', live':last?', latest saved reading':', replay');
-  $('total').textContent='~'+nice(sumIn(pts));$('what').textContent='people these two feeds can see, not everyone who is out';
-  rows([['On buses','~'+nice(sumIn(l.bus))],['On Lime scooters and bikes',l.sec?'~'+nice(sumIn(l.ride)):'measuring…']]);
+  $('total').textContent='~'+nice(sumIn(pts));$('what').textContent='people these feeds can see, not everyone who is out';
+  rows([['On buses','~'+nice(sumIn(l.bus))],['On Lime scooters and bikes',l.sec?'~'+nice(sumIn(l.ride)):'measuring…'],...(f.r?[['On highways','~'+nice(sumIn(l.road))]]:[]),...(f.f?[['In cars at ferry docks','~'+nice(l.dock.reduce((s,p)=>s+p[2],0))]]:[])]);
   const city=f.b.filter(b=>inside(b[0],b[1])),c=RIDERS.map((_,k)=>city.filter(b=>b[2]===k).length),un=city.filter(b=>b[2]<0).length;
   $('mix').textContent=`In this reading, ${city.length} buses are in Seattle: `+c.map((n,k)=>n?`${n} ${NAMES[k]}`:'').filter(Boolean).join(', ')+(un?`, ${un} not reporting`:'')+'.'}
  const sum={};for(const p of pts){if(view==='live'&&!inside(p[0],p[1]))continue;const n=near(p[0],p[1]);if(n)sum[n]=(sum[n]||0)+p[2]}

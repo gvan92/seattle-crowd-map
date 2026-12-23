@@ -5,6 +5,7 @@
 - `.github/workflows/collect.yml`: runs the collector about every 10 minutes. The last hour goes to the `live` branch (overwritten each time); every reading is kept on the `history` branch.
 - `.github/workflows/pages.yml`: puts `site/` online whenever it changes.
 - `events.py`: today's concerts, games and shows from Ticketmaster, with crowds guessed from venue size. Needs the `TICKETMASTER_KEY` repository secret. Capacities are published figures; the share filled and the 300 used for unknown venues are assumptions.
+- `wsdot.py`: highway flow and ferry dock readings, used by `collect.py` when the `WSDOT_ACCESS_CODE` repository secret is set.
 - `prep/`: one-off scripts that built `geo.json` (map shapes) and `model.json` (usual number of people out). They use scratch paths and need editing to rerun.
 
 ## How "Everyone out" works
@@ -15,7 +16,7 @@ Judgement calls to check later, marked "(assumed)" in `prep/model.py`: attendanc
 The estimate does not use the live feeds yet. That needs a few weeks of saved readings to know what normal looks like.
 
 ## Live view assumptions
-Riders per bus level 2/14/30/45/60/65; 12-minute scooter rides.
+Riders per bus level 2/14/30/45/60/65; 12-minute scooter rides. Per highway sensor, 20/70/100/170 people from wide open to stop and go (assumes about half a mile of road per sensor). At ferry docks, 1.5 people per car space taken; walk-on passengers are not counted.
 
 ## Source notes
 - Paid parking is 1 to 3 days late (last-48-hours set jzyn-cn4n, last-30-days set xkas-9n43), so it is a pattern, not live.
